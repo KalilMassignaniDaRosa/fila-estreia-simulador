@@ -239,9 +239,18 @@ function drawSalas(t){
     const present = Math.min(salaTot[k], s.cap); seated = Math.min(seated, present);
     ctx.textAlign='left'; ctx.fillStyle='#fff'; ctx.font = '600 '+L.lab+'px '+FONT;
     ctx.fillText(L.short ? 'Sala '+s.n : 'Sala '+s.n+' · '+s.short, o.x, o.y+L.lab);
-    ctx.textAlign='right'; ctx.fillStyle = C.mut; ctx.font = '500 '+L.lab+'px '+FONT;
-    ctx.fillText(seated+'/'+present, o.x + cols*sp - 3, o.y+L.lab);
-    const gy = o.y + L.lab + 9;
+    // sentados / presentes · lotação real da sala (no estreito, a lotação vai numa segunda linha)
+    const rx = L.rooms ? o.x + 262 : o.x + cols*sp - 3, lot = 'lotação '+s.cap;
+    ctx.textAlign='right'; ctx.font = '500 '+L.lab+'px '+FONT;
+    if(L.rooms){
+      ctx.fillStyle = C.mut; ctx.fillText(' · '+lot, rx, o.y+L.lab);
+      const w = ctx.measureText(' · '+lot).width;
+      ctx.fillStyle = '#e6e6e6'; ctx.fillText(seated+' / '+present, rx - w, o.y+L.lab);
+    } else {
+      ctx.fillStyle = '#e6e6e6'; ctx.fillText(seated+' / '+present, rx, o.y+L.lab);
+      ctx.textAlign='left'; ctx.fillStyle = C.mut; ctx.font = '500 11px '+FONT; ctx.fillText(lot, o.x, o.y+L.lab+14);
+    }
+    const gy = o.y + L.lab + (L.rooms ? 9 : 22);
     for(let i=0;i<s.cap;i++){
       ctx.fillStyle = i<seated ? C.seat : (i<present ? (late ? C.late : C.seatWait) : C.seatEmpty);
       ctx.fillRect(o.x + (i%cols)*sp, gy + Math.floor(i/cols)*sp, sz, sz);
