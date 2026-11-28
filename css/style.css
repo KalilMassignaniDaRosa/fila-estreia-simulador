@@ -78,8 +78,7 @@ button,select,input{font:inherit;color:inherit}
 section.field{padding:clamp(56px,9vw,140px) var(--m)}
 .field h2{margin:0 0 .5em;font-weight:600;font-size:var(--step-head);line-height:1;letter-spacing:-0.03em;max-width:18ch}
 .field p{max-width:62ch}
-.f-grey{background:var(--grey);color:#000;margin-top:clamp(56px,8vw,120px)}
-.f-grey .note{color:#2b2b2b}
+.f-chart{background:var(--bg);color:var(--ink)}
 .f-green{background:#0e2a16;color:#cfe9d2}
 .f-green h2,.f-green .big{color:var(--accent)}
 .f-black{background:var(--bg)}

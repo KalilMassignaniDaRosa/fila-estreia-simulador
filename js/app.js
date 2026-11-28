@@ -228,22 +228,35 @@ function drawChart(t){
   const cw = chart.clientWidth, ch = chart.clientHeight, d = window.devicePixelRatio||1;
   if(chart.width !== Math.round(cw*d) || chart.height !== Math.round(ch*d)){ chart.width = Math.round(cw*d); chart.height = Math.round(ch*d); }
   cctx.setTransform(d,0,0,d,0,0); cctx.clearRect(0,0,cw,ch);
-  const padL=36, padB=26, padT=10, padR=6, iw=cw-padL-padR, ih=ch-padT-padB;
-  const maxV = Math.max(10, Math.ceil(Math.max(...series)/10)*10);
+  const padL=58, padB=30, padT=28, padR=10, iw=cw-padL-padR, ih=ch-padT-padB;
+  const top = Math.max(...series), stepV = top<=20 ? 5 : top<=60 ? 10 : 20;
+  const maxV = Math.max(20, Math.ceil(top/stepV)*stepV);
   const X = i => padL + iw*i/(series.length-1), Y = v => padT + ih*(1-v/maxV);
-  cctx.fillStyle='#000'; cctx.font='500 13px '+FONT; cctx.textAlign='right';
-  cctx.fillText(String(maxV), padL-8, Y(maxV)+5); cctx.fillText('0', padL-8, Y(0)+4);
+  // eixo vertical: grade, marcas e rótulo
+  cctx.font='500 13px '+FONT; cctx.textAlign='right';
+  for(let v=0; v<=maxV; v+=stepV){
+    cctx.fillStyle = v ? '#262626' : '#4a4a4a'; cctx.fillRect(padL, Math.round(Y(v))-0.5, iw, 1);
+    cctx.fillStyle='#d4d4d4'; cctx.fillText(String(v), padL-8, Y(v)+4);
+  }
+  cctx.save(); cctx.translate(14, padT+ih/2); cctx.rotate(-Math.PI/2); cctx.textAlign='center'; cctx.fillStyle='#d4d4d4'; cctx.fillText('grupos na fila', 0, 0); cctx.restore();
+  // eixo horizontal: horas
+  const ticks = iw < 520 ? [-5400,-3600,-1800,0] : [-5400,-4500,-3600,-2700,-1800,-900,0,600];
   cctx.textAlign='center';
-  [-5400,-3600,-1800].forEach(tt=>{ cctx.fillText(S.relogio(tt).slice(0,5), X((tt+5400)/30), ch-6); });
+  ticks.forEach(tt=>{ const x = X((tt+5400)/30); cctx.fillStyle='#4a4a4a'; cctx.fillRect(Math.round(x)-0.5, padT+ih, 1, 5); cctx.fillStyle = tt===0 ? '#ff6831' : '#d4d4d4'; cctx.textAlign = tt===600 ? 'right' : 'center'; cctx.fillText(S.relogio(tt).slice(0,5), tt===600 ? x+padR : x, ch-6); });
+  // área: noite inteira (apagada) e até o relógio atual (menta)
   const cur = Math.max(0, Math.min(series.length-1, Math.floor((t+5400)/30)));
   cctx.beginPath(); cctx.moveTo(X(0),Y(0));
   for(let i=0;i<series.length;i++) cctx.lineTo(X(i),Y(series[i]));
-  cctx.lineTo(X(series.length-1),Y(0)); cctx.closePath(); cctx.fillStyle='rgba(0,0,0,.12)'; cctx.fill();
+  cctx.lineTo(X(series.length-1),Y(0)); cctx.closePath(); cctx.fillStyle='rgba(167,255,156,.2)'; cctx.fill();
   cctx.beginPath(); cctx.moveTo(X(0),Y(0));
   for(let i=0;i<=cur;i++) cctx.lineTo(X(i),Y(series[i]));
-  cctx.lineTo(X(cur),Y(0)); cctx.closePath(); cctx.fillStyle='#000'; cctx.fill();
+  cctx.lineTo(X(cur),Y(0)); cctx.closePath(); cctx.fillStyle='#a7ff9c'; cctx.fill();
+  // início da sessão
   const x0 = X(180); cctx.fillStyle='#ff6831'; cctx.fillRect(x0-1.5, padT, 3, ih);
-  cctx.fillStyle='#000'; cctx.textAlign='center'; cctx.fillText('00:01', x0, ch-6);
+  cctx.textAlign='right'; cctx.font='600 13px '+FONT; cctx.fillText('00:01 (início da sessão)', x0-8, padT-10);
+  // relógio da simulação
+  const xt = X(Math.max(0, Math.min(series.length-1, (t+5400)/30)));
+  cctx.fillStyle='#fff'; cctx.fillRect(xt-0.75, padT-4, 1.5, ih+4);
 }
 
 function render(dt){
