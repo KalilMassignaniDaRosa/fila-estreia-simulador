@@ -11,7 +11,7 @@ const SALAS = [
   {n:'02',cap:164,occ:121,fmt:'2D dublado',short:'2D dub.'}, // taste-skill-ignore: nome real da sala
   {n:'03',cap:159,occ:60, fmt:'2D legendado',short:'2D leg.'}]; // taste-skill-ignore: nome real da sala
 const OCC_HINT = {obs:'309 ingressos, dado real dos prints de 27/11', c85:'422 ingressos, cenário assumido', c100:'497 ingressos, sessão esgotada'};
-const C = {wait:'#ffffff', serve:'#a7ff9c', move:'#8c8c8c', late:'#ff6831', seat:'#a7ff9c', seatWait:'#4a4a4a', seatEmpty:'#242424', block:'#262626', mut:'#a6a6a6'};
+const C = {wait:'#ffffff', serve:'#a7ff9c', move:'#8c8c8c', late:'#ff6831', seat:'#a7ff9c', seatWait:'#6e6e6e', seatEmpty:'#353535', block:'#262626', mut:'#a6a6a6'};
 const FONT = getComputedStyle(document.body).fontFamily;
 
 const state = { c:2, occ:'obs', seed:7, t:-1200, playing:false, speed:60 };
