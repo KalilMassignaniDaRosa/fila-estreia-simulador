@@ -256,16 +256,16 @@ function render(dt){
   $('mQueue').textContent = m.q;
   $('mWait').textContent = fmt(m.avg,0)+' s';
   if(t>0){
-    $('mOut').textContent = fmt(sim.atrasadosPct,1)+'%';
-    $('lOut').textContent = 'do público não estava sentado às 00:01';
+    $('mOut').textContent = sim.atrasados;
+    $('lOut').textContent = 'pessoas atrasadas ('+fmt(sim.atrasadosPct,1)+'% do público)';
   } else {
     $('mOut').textContent = m.outside;
-    $('lOut').textContent = 'pessoas ainda fora do assento';
+    $('lOut').textContent = 'pessoas ainda a caminho do assento';
   }
   $('tOut').classList.toggle('warn', t>0 && sim.atrasadosPct>=1);
   $('tOut').classList.toggle('good', t>0 && sim.atrasadosPct<1);
   $('scrub').value = t;
-  stage.setAttribute('aria-label','Saguão às '+S.relogio(t)+': '+m.q+' grupos na fila da bomboniere, '+m.outside+' pessoas fora do assento.');
+  stage.setAttribute('aria-label','Saguão às '+S.relogio(t)+': '+m.q+' grupos na fila da bomboniere, '+m.outside+' pessoas a caminho do assento.');
 }
 
 let last = 0, raf = 0;
@@ -291,7 +291,7 @@ function changeScenario(){ rebuild(); state.t = -1200; setPlaying(false); note()
 let TAB = RESULTADOS;
 function buildTable(){
   const nome = {obs:'62% (309)', c85:'85% (422)', c100:'100% (497)'};
-  let h = '<thead><tr><th>Ocupação</th><th>Atendentes</th><th>Espera média (s)</th><th>Grupos na fila (média)</th><th>Fila máxima</th><th>Atrasados (%)</th><th>Carga ρ</th></tr></thead><tbody>';
+  let h = '<thead><tr><th>Ocupação</th><th>Atendentes</th><th>Espera média (s)</th><th>Grupos na fila (média)</th><th>Fila máxima</th><th>Atrasados (%)</th><th>Utilização (<span class="rho">&rho;</span>)</th></tr></thead><tbody>';
   for(const k of ['obs','c85','c100']) for(const c of [1,2,3,4]){
     const r = TAB[k].r[c], at = r.atrasadosPct.mean;
     h += '<tr data-k="'+k+'" data-c="'+c+'"><td>'+nome[k]+'</td><td>'+c+'</td><td>'+fmt(r.TF.mean,1)+'</td><td>'+fmt(r.NF.mean,2)+'</td><td>'+fmt(r.filaMax.mean,1)+'</td><td class="'+(at>=5?'bad':(at<1?'ok':''))+'">'+fmt(at,1)+'</td><td>'+fmt(r.rho.mean,2)+'</td></tr>';

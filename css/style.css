@@ -107,6 +107,7 @@ tbody tr:nth-child(odd) td{background:var(--surface)}
 tr.hl td{background:#24361f !important}
 td.bad{color:var(--orange);font-weight:600}
 td.ok{color:var(--accent);font-weight:600}
+.rho{font-family:"Cambria Math","Times New Roman",serif;font-style:italic;font-size:1.15em;line-height:1}
 .rerun{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
 
 /* entrada das seções */
