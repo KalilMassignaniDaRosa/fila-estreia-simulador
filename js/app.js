@@ -108,7 +108,7 @@ function ySeg(d1,d2){ const out=[], n=Math.max(1,Math.ceil(Math.abs(d2-d1)/10));
 const pqD = j => Math.min(YLEN, 24 + j*22);
 const D_ARROW = 56; // ponto do trilho amarelo onde a seta chega
 function qSeg(i1,i2){ const out=[]; if(i1===i2) return out; const s = i2<i1?-1:1; for(let i=i1+s;;i+=s){ out.push(qPos(i)); if(i===i2) break; } return out; }
-const ARROW = [[150,400],[132,336],[96,PY]];
+const ARROW = [[150,400],[132,336],[96,PY]];   // caminho de quem não compra nada: da entrada direto para a portaria
 const psPt = i => [PSX, PY + (i%2 ? 12 : -12)];   // os 2 atendentes da portaria, um acima e outro abaixo do trilho
 function locPt(l){ return l.k==='q' ? qPos(l.i) : l.k==='b' ? [stationX(l.i,state.c), SY] : l.k==='pq' ? yAt(pqD(l.i)) : psPt(l.i); }
 // estilo de cada trecho do caminho: a cor da bolinha segue o trecho que ela está andando, não o estágio do modelo
@@ -205,10 +205,6 @@ function drawLobby(t, dt){
   ctx.stroke();
   ctx.fillStyle = '#8a8a8a'; [[QL,QT],[QR,QT],[QL,QB],[QR,QB]].forEach(([x,y])=>{ ctx.beginPath(); ctx.arc(x,y,4,0,7); ctx.fill(); });
   label('Fila da pipoca', 'entra por baixo, sai no caixa', QR+10, QT+10, 'left');
-  // seta: quem não compra nada vai direto para as salas
-  ctx.strokeStyle = '#6b6b6b'; ctx.lineWidth = 4; ctx.beginPath();
-  ctx.moveTo(150, 440); ctx.quadraticCurveTo(150, 260, 92, PY+2); ctx.stroke();
-  ctx.fillStyle = '#6b6b6b'; ctx.beginPath(); ctx.moveTo(80, PY+2); ctx.lineTo(96, PY-8); ctx.lineTo(96, PY+12); ctx.closePath(); ctx.fill();
 
   const late = t > 0, vis = []; let rq = 0, rp = 0, hidden = 0, shown = 0;
   // portaria: cada grupo fica no mesmo atendente (vaga 0 ou 1) enquanto é atendido, sem trocar de lugar com o outro
