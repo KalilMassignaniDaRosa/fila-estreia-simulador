@@ -93,12 +93,12 @@ const LH = (QB-QT)/NL, SP = (QR-QL-20)/(NS-1);
 function qPos(i){ const lane = Math.floor(i/NS), k = i%NS; const x = lane%2===0 ? QL+10+k*SP : QR-10-k*SP; return [x, QT + LH*lane + LH/2]; }
 const stationX = (k,c) => c === 1 ? 296 : 196 + k * (200 / (c - 1));
 const PORT_Y = [236, 236];
-const ENT0 = 96, ENT1 = 206;                              // abertura para o corredor da Havan
+const ENT0 = 96, ENT1 = QR;                               // abertura para o corredor da Havan: vai até o poste do cordão direito da fila
 
 
 // ---------- trilhos (caminhos fixos que as bolinhas percorrem) ----------
 const SY = CY + CH + 16, YX = 120, PY = 236, PSX = 40;   // YX: corredor junto à parede esquerda, longe do zigue-zague
-const ENTP = [(ENT0+ENT1)/2, WY1 - 4];
+const ENTP = [151, WY1 - 4];                               // onde os grupos aparecem (mesmo ponto de antes)
 const YPTS = [[PSX,PY],[YX,PY],[YX,SY]];   // trilho amarelo: portaria → corredor da parede esquerda → frente do caixa
 const YLEN = YPTS.slice(1).reduce((s,q,i)=>s+Math.hypot(q[0]-YPTS[i][0], q[1]-YPTS[i][1]),0);
 function yAt(d){ d = Math.max(0, Math.min(YLEN, d));
@@ -187,7 +187,7 @@ function drawLobby(t, dt){
   ctx.strokeStyle = '#4a4a4a'; ctx.lineWidth = 3; ctx.beginPath();
   ctx.moveTo(WX0, WY0); ctx.lineTo(WX1, WY0); ctx.lineTo(WX1, WY1); ctx.lineTo(ENT1, WY1);
   ctx.moveTo(ENT0, WY1); ctx.lineTo(WX0, WY1); ctx.stroke();
-  label('Entrada', 'corredor da Havan', (ENT0+ENT1)/2, WY1-22);
+  label('Entrada', 'corredor da Havan', ENT1+12, WY1-22, 'left');   // logo depois da abertura, fora do caminho das bolinhas
   // caixa da bomboniere (azul do croqui)
   ctx.fillStyle = '#4a2f1c'; ctx.fillRect(WX0+40, CY, WX1-WX0-40, CH);
   ctx.fillStyle = '#6b4428'; ctx.fillRect(WX0+40, CY+CH-5, WX1-WX0-40, 5);
