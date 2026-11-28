@@ -80,7 +80,8 @@ section.field{padding:clamp(56px,9vw,140px) var(--m)}
 .field p{max-width:62ch}
 .f-grey{background:var(--grey);color:#000;margin-top:clamp(56px,8vw,120px)}
 .f-grey .note{color:#2b2b2b}
-.f-orange{background:var(--orange);color:#000}
+.f-green{background:#0e2a16;color:#cfe9d2}
+.f-green h2,.f-green .big{color:var(--accent)}
 .f-black{background:var(--bg)}
 #chart{display:block;width:100%;height:260px;margin-top:20px}
 
@@ -90,9 +91,9 @@ section.field{padding:clamp(56px,9vw,140px) var(--m)}
 .sala .of{font-size:var(--step-lead);font-weight:500}
 .num span,.legend,.hint,.note{line-height:1.4}
 .sala .what{display:block;margin-top:6px}
-.bar{height:14px;background:rgba(0,0,0,.18);margin-top:12px}
-.bar i{display:block;height:100%;background:#000}
-.f-orange .src{color:#1a1a1a;max-width:70ch}
+.bar{height:14px;background:#07180c;margin-top:12px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.f-green .src{color:#b5d9bb;max-width:70ch}
 
 details{margin-top:8px}
 summary{cursor:pointer;display:inline-block;background:var(--accent);color:#000;font-weight:600;padding:13px 18px;list-style:none}
