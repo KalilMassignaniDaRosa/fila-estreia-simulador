@@ -11,7 +11,7 @@ const SALAS = [
   {n:'02',cap:164,occ:121,fmt:'2D dublado',short:'2D dub.'}, // taste-skill-ignore: nome real da sala
   {n:'03',cap:159,occ:60, fmt:'2D legendado',short:'2D leg.'}]; // taste-skill-ignore: nome real da sala
 const OCC_HINT = {obs:'309 ingressos, dado real dos prints de 27/11', c85:'422 ingressos, cenário assumido', c100:'497 ingressos, sessão esgotada'};
-const C = {wait:'#ffffff', serve:'#a7ff9c', move:'#8c8c8c', late:'#ff6831', staff:'#f5c542', seat:'#a7ff9c', seatWait:'#6e6e6e', seatEmpty:'#353535', block:'#262626', mut:'#a6a6a6'};
+const C = {wait:'#ffffff', serve:'#a7ff9c', move:'#a3a3a3', moveTxt:'#d4d4d4', late:'#ff6831', staff:'#f5c542', seat:'#a7ff9c', seatWait:'#6e6e6e', seatEmpty:'#353535', block:'#262626', mut:'#a6a6a6'};
 const FONT = getComputedStyle(document.body).fontFamily;
 
 const state = { c:2, occ:'obs', seed:7, t:-1200, playing:false, speed:60 };
@@ -109,7 +109,8 @@ const pqD = j => Math.min(YLEN, 24 + j*22);
 const D_ARROW = 56; // ponto do trilho amarelo onde a seta chega
 function qSeg(i1,i2){ const out=[]; if(i1===i2) return out; const s = i2<i1?-1:1; for(let i=i1+s;;i+=s){ out.push(qPos(i)); if(i===i2) break; } return out; }
 const ARROW = [[150,400],[132,336],[96,PY]];
-function locPt(l){ return l.k==='q' ? qPos(l.i) : l.k==='b' ? [stationX(l.i,state.c), SY] : l.k==='pq' ? yAt(pqD(l.i)) : [PSX,PY]; }
+const psPt = i => [PSX, PY + (i%2 ? 12 : -12)];   // os 2 atendentes da portaria, um acima e outro abaixo do trilho
+function locPt(l){ return l.k==='q' ? qPos(l.i) : l.k==='b' ? [stationX(l.i,state.c), SY] : l.k==='pq' ? yAt(pqD(l.i)) : psPt(l.i); }
 // estilo de cada trecho do caminho: a cor da bolinha segue o trecho que ela está andando, não o estágio do modelo
 const styleOf = k => (k==='q' || k==='b') ? 'wait' : 'move';
 const tagged = (pts, st) => pts.map(p=>[p[0], p[1], st]);
@@ -119,27 +120,46 @@ function pathFrom(l, n){
     if(n.k==='q') return [qPos(NL*NS)].concat(qSeg(NL*NS, n.i));
     if(n.k==='b') return [qPos(NL*NS)].concat(qSeg(NL*NS, 0), toB());
     if(n.k==='pq') return ARROW.concat(ySeg(D_ARROW, pqD(n.i)));
-    return ARROW.concat(ySeg(D_ARROW, 0));
+    return ARROW.concat(ySeg(D_ARROW, 0), [psPt(n.i)]);
   }
   if(l.k==='q'){ if(n.k==='q') return qSeg(l.i, n.i); if(n.k==='b') return qSeg(l.i, 0).concat(toB()); }
-  if(l.k==='b'){ const back = [[YX,SY]]; if(n.k==='pq') return back.concat(ySeg(YLEN, pqD(n.i))); if(n.k==='ps') return back.concat(ySeg(YLEN, 0)); }
-  if(l.k==='pq'){ if(n.k==='pq') return ySeg(pqD(l.i), pqD(n.i)); if(n.k==='ps') return ySeg(pqD(l.i), 0); }
+  if(l.k==='b'){ const back = [[YX,SY]]; if(n.k==='pq') return back.concat(ySeg(YLEN, pqD(n.i))); if(n.k==='ps') return back.concat(ySeg(YLEN, 0), [psPt(n.i)]); }
+  if(l.k==='pq'){ if(n.k==='pq') return ySeg(pqD(l.i), pqD(n.i)); if(n.k==='ps') return ySeg(pqD(l.i), 0).concat([psPt(n.i)]); }
   return [locPt(n)];
 }
 // velocidade visual das bolinhas, em unidades do saguão por segundo real (não depende da velocidade da simulação).
 // Só acelera quando a bolinha está atrás de onde o modelo diz que o grupo está: o atraso é medido em segundos
 // simulados; até LAG_OK anda normal, e o multiplicador cresce suave até MAX_MULT em LAG_FULL.
+const SEP_MAX = 9;   // afastamento visual máximo entre bolinhas encostadas
 const WALK_V = 150, MAX_MULT = 5, LAG_OK = 30, LAG_FULL = 150;
-function moveAlong(g, dt, due){
+let movers = [];   // bolinhas que estavam andando no quadro anterior
+function moveAlong(g, dt){
   let rem = 0, px = g.px, py = g.py;
   for(const q of g.path){ rem += Math.hypot(q[0]-px, q[1]-py); px=q[0]; py=q[1]; }
-  const lateReal = rem/WALK_V - Math.max(0, due||0);           // s reais que faltariam além do previsto pelo modelo
-  const lagSim = lateReal * state.speed;
+  const lagSim = rem/WALK_V * state.speed;                     // atraso em segundos simulados se andasse na velocidade normal
   const target = 1 + (MAX_MULT-1) * Math.max(0, Math.min(1, (lagSim-LAG_OK)/(LAG_FULL-LAG_OK)));
   g.mult = g.mult == null ? target : g.mult + (target-g.mult) * (1-Math.exp(-dt/0.25)); // sem soluço
-  let v = WALK_V * g.mult;
-  if(due > 0 && lateReal <= 0) v = Math.min(v, rem/due);       // caminhada até a sala chega na hora do modelo
-  let step = v * dt;
+  let step = WALK_V * g.mult * dt;
+  // não ultrapassa quem anda no mesmo sentido logo à frente (parados ou em sentido contrário não bloqueiam).
+  // Se ficar travada mais de 0,4 s (bolo de bolinhas numa esquina), ignora a regra por 0,6 s e passa.
+  if(g.path.length){
+    const q = g.path[0], d0 = Math.hypot(q[0]-g.px, q[1]-g.py);
+    if(d0 > 0.01){
+      const ux = (q[0]-g.px)/d0, uy = (q[1]-g.py)/d0, rg = 5 + g.tam*1.6, want = step;
+      if(g.pass > 0) g.pass -= dt;
+      else {
+        for(const h of movers){
+          if(h === g || h.ux == null || h.ux*ux + h.uy*uy < 0.7) continue;
+          const rx = h.px-g.px, ry = h.py-g.py, along = rx*ux + ry*uy, need = rg + 5 + h.tam*1.6 + 2;
+          if(along <= 0 || along > need + step || Math.abs(rx*uy - ry*ux) > need) continue;
+          step = Math.min(step, Math.max(0, along - need));
+        }
+        g.blockT = step < want*0.25 ? (g.blockT||0) + dt : 0;
+        if(g.blockT > 0.4){ g.pass = 0.6; g.blockT = 0; }
+      }
+      g.ux = ux; g.uy = uy;
+    }
+  }
   while(g.path.length && step>0){
     const q = g.path[0], d = Math.hypot(q[0]-g.px, q[1]-g.py);
     if(d<=step){ g.px=q[0]; g.py=q[1]; step-=d; g.path.shift(); }
@@ -190,16 +210,20 @@ function drawLobby(t, dt){
   ctx.moveTo(150, 440); ctx.quadraticCurveTo(150, 260, 92, PY+2); ctx.stroke();
   ctx.fillStyle = '#6b6b6b'; ctx.beginPath(); ctx.moveTo(80, PY+2); ctx.lineTo(96, PY-8); ctx.lineTo(96, PY+12); ctx.closePath(); ctx.fill();
 
-  const late = t > 0; let rq = 0, rp = 0, hidden = 0, shown = 0;
+  const late = t > 0, vis = []; let rq = 0, rp = 0, hidden = 0, shown = 0;
+  // portaria: cada grupo fica no mesmo atendente (vaga 0 ou 1) enquanto é atendido, sem trocar de lugar com o outro
+  const naPortaria = G.filter(g=>stageOf(g,t)==='ps'), vagas = new Set();
+  for(const g of naPortaria){ if(snap || g.psSlot == null || vagas.has(g.psSlot)) g.psSlot = null; else vagas.add(g.psSlot); }
+  for(const g of naPortaria) if(g.psSlot == null){ g.psSlot = vagas.has(0) ? 1 : 0; vagas.add(g.psSlot); }
   for(const g of G){
     const st = stageOf(g,t);
     if(snap) g.mult = null;
-    if(st==='out' || (st==='seat' && (snap || g.key!=='w' || !g.path || !g.path.length))){ g.loc = null; g.path = []; continue; }
+    if(st==='out' || (st==='seat' && (snap || g.key!=='w' || !g.path || !g.path.length))){ g.loc = null; g.path = []; g.ox = null; continue; }
     let n = null;
-    if(st==='bq'){ if(rq>=NL*NS){ hidden++; rq++; g.loc = null; continue; } n = {k:'q', i:rq++}; }
+    if(st==='bq'){ if(rq>=NL*NS){ hidden++; rq++; g.loc = null; g.ox = null; continue; } n = {k:'q', i:rq++}; }
     else if(st==='bs') n = {k:'b', i:g.srvB};
     else if(st==='pq') n = {k:'pq', i:rp++};
-    else if(st==='ps') n = {k:'ps', i:0};
+    else if(st==='ps') n = {k:'ps', i:g.psSlot};
     if(n){
       const key = n.k+n.i;
       if(snap || g.loc === undefined && false){ [g.px,g.py] = locPt(n); g.path = []; }
@@ -209,22 +233,49 @@ function drawLobby(t, dt){
       if(!snap) moveAlong(g, dt);
     } else { // indo para a sala (ou terminando de entrar): corredor até a porta e entra
       const dy = L.rooms ? L.salas[g.sala].y + 64 : 24;
-      const wp = tagged(L.rooms ? [[26,PY],[26,dy],[-14,dy]] : [[26,PY],[26,dy]], 'move');
+      const y0 = g.psSlot == null ? PY : psPt(g.psSlot)[1];   // sai da portaria na altura do seu atendente
+      const wp = tagged(L.rooms ? [[26,y0],[26,dy],[-14,dy]] : [[26,y0],[26,dy]], 'move');
       if(snap || !g.loc){ // encaixa direto pela fração do tempo de caminhada (scrub)
         const p = Math.min(1,(t-g.pFim)/Math.max(1,(g.senta-g.pFim)));
         if(L.rooms){ if(p<0.75){ g.px = 26; g.py = PY + (dy-PY)*(p/0.75); g.path = wp.slice(1); } else { g.py = dy; g.px = 26 - 40*((p-0.75)/0.25); g.path = wp.slice(2); } }
         else { g.px = 26; g.py = PY - (PY-24)*p; g.path = wp.slice(1); }
+        g.inRoom = false;
       } else if(g.key !== 'w'){ g.path = (g.path||[]).concat(wp); }
       g.loc = {k:'w', i:0}; g.key = 'w';
-      if(!snap) moveAlong(g, dt, st==='walk' ? (g.senta-t)/state.speed : 0);
+      if(g.inRoom){ g.ox = null; continue; }                   // já passou pela porta da sala
+      if(!snap){ moveAlong(g, dt); if(!g.path.length){ g.inRoom = true; g.ox = null; continue; } }
     }
     shown++;
-    const x = g.px, y = g.py, rad = 5 + g.tam*1.6;
     const look = g.path && g.path.length ? g.path[0][2] : (st==='bq' ? 'wait' : st==='bs' ? 'serve' : 'move');
-    ctx.fillStyle = late ? C.late : C[look];
-    ctx.beginPath(); ctx.arc(x,y,rad,0,7); ctx.fill();
-    ctx.fillStyle='#000'; ctx.font='600 10px '+FONT; ctx.textAlign='center'; ctx.fillText(String(g.tam), x, y+3.5);
+    vis.push({ g, look, rad: look==='move' ? 4 + g.tam*1.4 : 5 + g.tam*1.6, tx: 0, ty: 0 });
   }
+  // afastamento visual: bolinhas que se encostam são empurradas um pouco (até SEP_MAX) para os números não se sobreporem.
+  // Só o desenho se desloca; o deslocamento é suavizado para não dar saltos.
+  for(let i=0;i<vis.length;i++) for(let j=i+1;j<vis.length;j++){
+    const a = vis[i], b = vis[j], need = a.rad + b.rad + 2;
+    let ux = b.g.px - a.g.px, uy = b.g.py - a.g.py; const d = Math.hypot(ux, uy);
+    if(d >= need) continue;
+    if(d < 0.01){ const ang = ((a.g.id*0.618 + b.g.id*0.382) % 1) * 2*Math.PI; ux = Math.cos(ang); uy = Math.sin(ang); } else { ux /= d; uy /= d; }
+    const push = (need - d) / 2;
+    a.tx -= ux*push; a.ty -= uy*push; b.tx += ux*push; b.ty += uy*push;
+  }
+  const kf = 1 - Math.exp(-(dt||0)/0.1);
+  for(const a of vis){
+    const g = a.g, m = Math.hypot(a.tx, a.ty);
+    if(m > SEP_MAX){ a.tx *= SEP_MAX/m; a.ty *= SEP_MAX/m; }
+    if(snap || g.ox == null){ g.ox = a.tx; g.oy = a.ty; } else { g.ox += (a.tx-g.ox)*kf; g.oy += (a.ty-g.oy)*kf; }
+    const x = g.dx = g.px + g.ox, y = g.dy = g.py + g.oy;
+    ctx.beginPath(); ctx.arc(x, y, a.rad, 0, 7);
+    if(a.look === 'move'){ // indo para a sala: só contorno, um pouco menor
+      ctx.strokeStyle = late ? C.late : C.move; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = late ? C.late : C.moveTxt;
+    } else {
+      ctx.fillStyle = late ? C.late : C[a.look]; ctx.fill();
+      ctx.fillStyle = '#000';
+    }
+    ctx.font='600 10px '+FONT; ctx.textAlign='center'; ctx.fillText(String(g.tam), x, y+3.5);
+  }
+  movers = snap ? [] : vis.filter(a=>a.g.path && a.g.path.length).map(a=>a.g);
   if(hidden){ ctx.fillStyle = late ? C.late : '#fff'; ctx.font = '600 14px '+FONT; ctx.textAlign='center'; ctx.fillText('+'+hidden+' grupos chegando', (QL+QR)/2, QB+20); }
   snap = false;
   if(!shown && t<0){ // aviso num cartão por cima do desenho, para as linhas não cortarem o texto
