@@ -26,7 +26,7 @@ button,select,input{font:inherit;color:inherit}
 .where{color:var(--muted);font-size:var(--step-small);text-align:right}
 
 /* herói: relógio */
-.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px 40px;padding:8px var(--m) 18px}
+.hero{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:end;gap:12px clamp(24px,3vw,48px);padding:8px var(--m) 18px}
 .clock{margin:0;font-weight:600;font-size:var(--step-clock);line-height:0.9;letter-spacing:-0.04em;font-variant-numeric:tabular-nums;white-space:nowrap;transition:color .4s}
 .clock.late{color:var(--orange)}
 .lead{margin:0;max-width:30ch;font-size:var(--step-lead);line-height:1.3;padding-bottom:.6em}
