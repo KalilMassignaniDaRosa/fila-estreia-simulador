@@ -107,10 +107,6 @@ td.bad{color:var(--orange);font-weight:600}
 td.ok{color:var(--accent);font-weight:600}
 .rerun{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
 
-footer{padding:clamp(40px,6vw,80px) var(--m) 28px;background:var(--bg)}
-footer .name{display:block;font-weight:600;font-size:var(--step-clock);line-height:.85;letter-spacing:-0.05em;color:var(--accent)}
-footer p{color:var(--muted);font-size:var(--step-small);margin:18px 0 0;max-width:70ch}
-
 /* entrada das seções */
 .js .rv > *{opacity:0;transform:translateY(24px);transition:opacity .6s ease, transform .6s cubic-bezier(.2,.7,.2,1)}
 .js .rv.in > *{opacity:1;transform:none}

@@ -181,7 +181,13 @@ function drawLobby(t, dt){
   }
   if(hidden){ ctx.fillStyle = late ? C.late : '#fff'; ctx.font = '600 14px '+FONT; ctx.textAlign='center'; ctx.fillText('+'+hidden+' grupos chegando', (QL+QR)/2, QB+20); }
   snap = false;
-  if(!shown && t<0){ ctx.fillStyle = C.mut; ctx.font='500 14px '+FONT; ctx.textAlign='center'; ctx.fillText('Saguão vazio. Aperte Reproduzir.', (QL+QR)/2, 260); }
+  if(!shown && t<0){ // aviso num cartão por cima do desenho, para as linhas não cortarem o texto
+    const msg = 'Saguão vazio. Aperte Reproduzir.', cx = (QL+QR)/2;
+    ctx.font='500 14px '+FONT; ctx.textAlign='center';
+    const w = ctx.measureText(msg).width + 32;
+    ctx.fillStyle = '#2e2e2e'; ctx.fillRect(cx-w/2, 235, w, 40);
+    ctx.fillStyle = '#fff'; ctx.fillText(msg, cx, 260);
+  }
 }
 
 function drawSalas(t){
