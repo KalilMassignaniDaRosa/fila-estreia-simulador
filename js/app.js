@@ -1,0 +1,318 @@
+(function(){
+'use strict';
+document.documentElement.classList.add('js');
+const S = window.CinemaSim;
+const $ = id => document.getElementById(id);
+const stage = $('stage'), ctx = stage.getContext('2d');
+const chart = $('chart'), cctx = chart.getContext('2d');
+const fmt = (x,d) => x.toFixed(d).replace('.',',');
+const SALAS = [
+  {n:'01',cap:174,occ:128,fmt:'3D dublado',short:'3D dub.'}, // taste-skill-ignore: nome real da sala
+  {n:'02',cap:164,occ:121,fmt:'2D dublado',short:'2D dub.'}, // taste-skill-ignore: nome real da sala
+  {n:'03',cap:159,occ:60, fmt:'2D legendado',short:'2D leg.'}]; // taste-skill-ignore: nome real da sala
+const OCC_HINT = {obs:'309 ingressos, dado real dos prints de 27/11', c85:'422 ingressos, cenário assumido', c100:'497 ingressos, sessão esgotada'};
+const C = {wait:'#ffffff', serve:'#a7ff9c', move:'#8c8c8c', late:'#ff6831', seat:'#a7ff9c', seatWait:'#4a4a4a', seatEmpty:'#242424', block:'#262626', mut:'#a6a6a6'};
+const FONT = getComputedStyle(document.body).fontFamily;
+
+const state = { c:2, occ:'obs', seed:7, t:-1200, playing:false, speed:120 };
+let sim, G = [], series = [], salaTot = [0,0,0], L, snap = true;
+
+function rebuild(){
+  const base = S.gerarGrupos(S.CENARIOS[state.occ], S.rng(state.seed));
+  sim = S.simular(base, state.c);
+  G = sim.grupos.slice().sort((a,b)=>a.tArr-b.tArr||a.id-b.id);
+  const w = state.occ === 'obs' ? SALAS.map(s=>s.occ) : SALAS.map(s=>s.cap);
+  const tot = w.reduce((a,b)=>a+b,0); salaTot = [0,0,0];
+  G.forEach(g=>{ const r = ((g.id*0.6180339887)%1)*tot; let a=0, k=0; for(;k<2;k++){ a+=w[k]; if(r<a) break; } g.sala=k; salaTot[k]+=g.tam; });
+  series = [];
+  for(let t=-5400;t<=600;t+=30){ let n=0; for(const g of G){ if(g.compra && g.tArr<=t && t<g.bIni) n++; } series.push(n); }
+}
+function stageOf(g,t){
+  if(t < g.tArr) return 'out';
+  if(g.compra){ if(t < g.bIni) return 'bq'; if(t < g.bFim) return 'bs'; }
+  if(t < g.pIni) return 'pq';
+  if(t < g.pFim) return 'ps';
+  if(t < g.senta) return 'walk';
+  return 'seat';
+}
+function metrics(t){
+  let q=0, wSum=0, wN=0, outside=0;
+  for(const g of G){
+    const st = stageOf(g,t);
+    if(st==='bq') q++;
+    if(st!=='seat' && st!=='out') outside+=g.tam;
+    if(g.compra && g.bIni<=t){ wSum+=g.fila; wN++; }
+  }
+  return { q, avg: wN? wSum/wN : 0, outside };
+}
+
+/* ---------- layout do palco: largo (saguão + salas ao lado) ou estreito (salas embaixo) ---------- */
+function layout(){
+  const cw = stage.clientWidth || stage.parentNode.clientWidth;
+  const narrow = cw < 620;
+  L = narrow
+    ? { W:480, H:520, s:0.8, lx:0, ly:0, clipW:480, clipH:386, seat:8, salas:[{x:6,y:398},{x:166,y:398},{x:326,y:398}], lab:12, short:true }
+    : { W:960, H:480, s:1, lx:340, ly:0, clipW:960, clipH:480, seat:12, salas:[{x:64,y:334},{x:64,y:176},{x:64,y:18}], lab:13, short:false, rooms:true };
+  const d = window.devicePixelRatio || 1;
+  stage.style.height = (cw * L.H / L.W) + 'px';
+  stage.width = Math.round(cw * d); stage.height = Math.round(cw * L.H / L.W * d);
+}
+
+// planta do saguão (Havan Joaçaba), sistema local de 600 × 480
+// esquerda: entrada das salas (portaria) · topo: caixa da bomboniere · meio: fila da pipoca · direita: bilheteria
+const WX0 = 60, WX1 = 596, WY0 = 10, WY1 = 470;          // paredes do saguão
+const CY = 46, CH = 30;                                   // balcão do caixa
+const QL = 228, QR = 384, QT = 112, QB = 448, NL = 7, NS = 6; // fila da pipoca: 7 corredores em zigue-zague, 6 lugares cada
+const LH = (QB-QT)/NL, SP = (QR-QL-20)/(NS-1);
+function qPos(i){ const lane = Math.floor(i/NS), k = i%NS; const x = lane%2===0 ? QL+10+k*SP : QR-10-k*SP; return [x, QT + LH*lane + LH/2]; }
+const stationX = (k,c) => c === 1 ? 296 : 196 + k * (200 / (c - 1));
+const PORT_Y = [236, 236];
+const ENT0 = 96, ENT1 = 206;                              // abertura para o corredor da Havan
+
+
+// ---------- trilhos (caminhos fixos que as bolinhas percorrem) ----------
+const SY = CY + CH + 16, YX = QL - 28, PY = 236, PSX = 40;
+const ENTP = [(ENT0+ENT1)/2, WY1 - 4];
+const YPTS = [[PSX,PY],[YX,PY],[YX,SY]];   // trilho amarelo: portaria → lado da fila → frente do caixa
+const YLEN = YPTS.slice(1).reduce((s,q,i)=>s+Math.hypot(q[0]-YPTS[i][0], q[1]-YPTS[i][1]),0);
+function yAt(d){ d = Math.max(0, Math.min(YLEN, d));
+  for(let i=1;i<YPTS.length;i++){ const a=YPTS[i-1], b=YPTS[i], l=Math.hypot(b[0]-a[0],b[1]-a[1]); if(d<=l) return [a[0]+(b[0]-a[0])*d/l, a[1]+(b[1]-a[1])*d/l]; d-=l; }
+  return YPTS[YPTS.length-1].slice(); }
+function ySeg(d1,d2){ const out=[], n=Math.max(1,Math.ceil(Math.abs(d2-d1)/10)); for(let i=1;i<=n;i++) out.push(yAt(d1+(d2-d1)*i/n)); return out; }
+const pqD = j => Math.min(YLEN, 24 + j*22);
+const D_ARROW = 56; // ponto do trilho amarelo onde a seta chega
+function qSeg(i1,i2){ const out=[]; if(i1===i2) return out; const s = i2<i1?-1:1; for(let i=i1+s;;i+=s){ out.push(qPos(i)); if(i===i2) break; } return out; }
+const ARROW = [[150,400],[132,336],[96,PY]];
+function locPt(l){ return l.k==='q' ? qPos(l.i) : l.k==='b' ? [stationX(l.i,state.c), SY] : l.k==='pq' ? yAt(pqD(l.i)) : [PSX,PY]; }
+function pathFrom(l, n){
+  const toB = () => [[qPos(0)[0], SY],[stationX(n.i,state.c), SY]];
+  if(!l){
+    if(n.k==='q') return [qPos(NL*NS)].concat(qSeg(NL*NS, n.i));
+    if(n.k==='b') return [qPos(NL*NS)].concat(qSeg(NL*NS, 0), toB());
+    if(n.k==='pq') return ARROW.concat(ySeg(D_ARROW, pqD(n.i)));
+    return ARROW.concat(ySeg(D_ARROW, 0));
+  }
+  if(l.k==='q'){ if(n.k==='q') return qSeg(l.i, n.i); if(n.k==='b') return qSeg(l.i, 0).concat(toB()); }
+  if(l.k==='b'){ const back = [[YX,SY]]; if(n.k==='pq') return back.concat(ySeg(YLEN, pqD(n.i))); if(n.k==='ps') return back.concat(ySeg(YLEN, 0)); }
+  if(l.k==='pq'){ if(n.k==='pq') return ySeg(pqD(l.i), pqD(n.i)); if(n.k==='ps') return ySeg(pqD(l.i), 0); }
+  return [locPt(n)];
+}
+function moveAlong(g, dt){
+  let rem = 0, px = g.px, py = g.py;
+  for(const q of g.path){ rem += Math.hypot(q[0]-px, q[1]-py); px=q[0]; py=q[1]; }
+  let step = Math.max(140, rem/0.55) * dt;
+  while(g.path.length && step>0){
+    const q = g.path[0], d = Math.hypot(q[0]-g.px, q[1]-g.py);
+    if(d<=step){ g.px=q[0]; g.py=q[1]; step-=d; g.path.shift(); }
+    else { g.px += (q[0]-g.px)*step/d; g.py += (q[1]-g.py)*step/d; step=0; }
+  }
+}
+
+function person(x, y, col){
+  ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, 11, 7, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#e8d2b4'; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill();
+}
+function label(txt, sub, x, y, align){
+  ctx.textAlign = align || 'center';
+  ctx.fillStyle = '#fff'; ctx.font = '600 14px '+FONT; ctx.fillText(txt, x, y);
+  if(sub){ ctx.fillStyle = C.mut; ctx.font = '500 12px '+FONT; ctx.fillText(sub, x, y+15); }
+}
+
+function drawLobby(t, dt){
+  // entrada das salas (vermelho do croqui)
+  ctx.fillStyle = '#3a1414'; ctx.fillRect(0, WY0, 52, WY1-WY0);
+  ctx.save(); ctx.translate(30, 420); ctx.rotate(-Math.PI/2);
+  ctx.fillStyle = '#fff'; ctx.font = '600 14px '+FONT; ctx.textAlign='left'; ctx.fillText('Entrada das salas', 0, 0);
+  ctx.fillStyle = C.mut; ctx.font = '500 12px '+FONT; ctx.fillText('confere o ingresso', 0, 16); ctx.restore();
+  // paredes (com abertura embaixo para o corredor do shopping)
+  ctx.strokeStyle = '#4a4a4a'; ctx.lineWidth = 3; ctx.beginPath();
+  ctx.moveTo(WX0, WY0); ctx.lineTo(WX1, WY0); ctx.lineTo(WX1, WY1); ctx.lineTo(ENT1, WY1);
+  ctx.moveTo(ENT0, WY1); ctx.lineTo(WX0, WY1); ctx.stroke();
+  label('Entrada', 'corredor da Havan', (ENT0+ENT1)/2, WY1-22);
+  // caixa da bomboniere (azul do croqui)
+  ctx.fillStyle = '#4a2f1c'; ctx.fillRect(WX0+40, CY, WX1-WX0-40, CH);
+  ctx.fillStyle = '#6b4428'; ctx.fillRect(WX0+40, CY+CH-5, WX1-WX0-40, 5);
+  ctx.fillStyle = '#fff'; ctx.font = '600 14px '+FONT; ctx.textAlign='left'; ctx.fillText('Caixa da bomboniere', WX0+50, CY+20);
+  const busy = new Set(); for(const g of G){ if(stageOf(g,t)==='bs' && !(g.path && g.path.length)) busy.add(g.srvB); }
+  for(let k=0;k<state.c;k++){ const x = stationX(k,state.c), y = CY-14; ctx.fillStyle = busy.has(k) ? C.serve : '#5a5a5a'; ctx.beginPath(); ctx.moveTo(x, y-9); ctx.lineTo(x+9, y); ctx.lineTo(x, y+9); ctx.lineTo(x-9, y); ctx.closePath(); ctx.fill(); }
+  // fila da pipoca (lilás do croqui): cordão
+  ctx.strokeStyle = '#5c5c5c'; ctx.lineWidth = 2; ctx.beginPath();
+  ctx.moveTo(QL, QT); ctx.lineTo(QL, QB); ctx.moveTo(QR, QT); ctx.lineTo(QR, QB); ctx.stroke();
+  ctx.strokeStyle = '#7a8fd9'; ctx.lineWidth = 3; ctx.beginPath();
+  for(let d=1; d<NL; d++){ const y = QT + LH*d; if(d%2===1){ ctx.moveTo(QL, y); ctx.lineTo(QR-34, y); } else { ctx.moveTo(QL+34, y); ctx.lineTo(QR, y); } }
+  ctx.stroke();
+  ctx.fillStyle = '#8a8a8a'; [[QL,QT],[QR,QT],[QL,QB],[QR,QB]].forEach(([x,y])=>{ ctx.beginPath(); ctx.arc(x,y,4,0,7); ctx.fill(); });
+  label('Fila da pipoca', 'entra por baixo, sai no caixa', QR+10, QT+10, 'left');
+  // seta: quem não compra nada vai direto para as salas
+  ctx.strokeStyle = '#6b6b6b'; ctx.lineWidth = 4; ctx.beginPath();
+  ctx.moveTo(150, 440); ctx.quadraticCurveTo(150, 260, 92, PY+2); ctx.stroke();
+  ctx.fillStyle = '#6b6b6b'; ctx.beginPath(); ctx.moveTo(80, PY+2); ctx.lineTo(96, PY-8); ctx.lineTo(96, PY+12); ctx.closePath(); ctx.fill();
+
+  const late = t > 0; let rq = 0, rp = 0, hidden = 0, shown = 0;
+  for(const g of G){
+    const st = stageOf(g,t);
+    if(st==='out' || st==='seat'){ g.loc = null; continue; }
+    let n = null;
+    if(st==='bq'){ if(rq>=NL*NS){ hidden++; rq++; g.loc = null; continue; } n = {k:'q', i:rq++}; }
+    else if(st==='bs') n = {k:'b', i:g.srvB};
+    else if(st==='pq') n = {k:'pq', i:rp++};
+    else if(st==='ps') n = {k:'ps', i:0};
+    if(n){
+      const key = n.k+n.i;
+      if(snap || g.loc === undefined && false){ [g.px,g.py] = locPt(n); g.path = []; }
+      else if(!g.loc){ [g.px,g.py] = ENTP; g.path = pathFrom(null, n); }
+      else if(g.key !== key){ g.path = (g.path||[]).concat(pathFrom(g.loc, n)); }
+      g.loc = n; g.key = key;
+      if(!snap) moveAlong(g, dt);
+    } else { // indo para a sala: corredor até a porta e entra
+      const p = Math.min(1,(t-g.pFim)/Math.max(1,(g.senta-g.pFim)));
+      let x, y;
+      if(L.rooms){ const dy = L.salas[g.sala].y + 64; if(p<0.75){ x = 26; y = PY + (dy-PY)*(p/0.75); } else { y = dy; x = 26 - 40*((p-0.75)/0.25); } }
+      else { x = 26; y = PY - (PY-24)*p; }
+      if(snap || !g.loc){ g.px = x; g.py = y; } else { const kf = 1-Math.exp(-dt*10); g.px += (x-g.px)*kf; g.py += (y-g.py)*kf; }
+      g.loc = {k:'w', i:0}; g.key = 'w'; g.path = [];
+    }
+    shown++;
+    const x = g.px, y = g.py, rad = 5 + g.tam*1.6;
+    const walkingToCounter = st==='bs' && g.path && g.path.length;
+    ctx.fillStyle = late ? C.late : (st==='bq' || walkingToCounter ? C.wait : st==='bs' ? C.serve : C.move);
+    ctx.beginPath(); ctx.arc(x,y,rad,0,7); ctx.fill();
+    ctx.fillStyle='#000'; ctx.font='600 10px '+FONT; ctx.textAlign='center'; ctx.fillText(String(g.tam), x, y+3.5);
+  }
+  if(hidden){ ctx.fillStyle = late ? C.late : '#fff'; ctx.font = '600 14px '+FONT; ctx.textAlign='center'; ctx.fillText('+'+hidden+' grupos chegando', (QL+QR)/2, QB+20); }
+  snap = false;
+  if(!shown && t<0){ ctx.fillStyle = C.mut; ctx.font='500 14px '+FONT; ctx.textAlign='center'; ctx.fillText('Saguão vazio. Aperte Reproduzir.', (QL+QR)/2, 260); }
+}
+
+function drawSalas(t){
+  const late = t > 0, cols = 18, sp = L.seat, sz = sp - 3;
+  SALAS.forEach((s,k)=>{
+    const o = L.salas[k];
+    if(L.rooms){ ctx.fillStyle = '#1b1b1b'; ctx.fillRect(o.x-28, o.y-8, 300, 148); ctx.fillStyle = '#3a1414'; ctx.fillRect(o.x+272, o.y+48, 4, 32); ctx.fillStyle = '#fff'; ctx.fillRect(o.x+268, o.y+48, 4, 32); }
+    let seated = 0; for(const g of G){ if(g.sala===k && stageOf(g,t)==='seat') seated+=g.tam; }
+    const present = Math.min(salaTot[k], s.cap); seated = Math.min(seated, present);
+    ctx.textAlign='left'; ctx.fillStyle='#fff'; ctx.font = '600 '+L.lab+'px '+FONT;
+    ctx.fillText(L.short ? 'Sala '+s.n : 'Sala '+s.n+' · '+s.short, o.x, o.y+L.lab);
+    ctx.textAlign='right'; ctx.fillStyle = C.mut; ctx.font = '500 '+L.lab+'px '+FONT;
+    ctx.fillText(seated+'/'+present, o.x + cols*sp - 3, o.y+L.lab);
+    const gy = o.y + L.lab + 9;
+    for(let i=0;i<s.cap;i++){
+      ctx.fillStyle = i<seated ? C.seat : (i<present ? (late ? C.late : C.seatWait) : C.seatEmpty);
+      ctx.fillRect(o.x + (i%cols)*sp, gy + Math.floor(i/cols)*sp, sz, sz);
+    }
+  });
+}
+
+function drawScene(t, dt){
+  const k = stage.width / L.W;
+  ctx.setTransform(k,0,0,k,0,0); ctx.clearRect(0,0,L.W,L.H);
+  ctx.save(); ctx.translate(L.lx, L.ly); ctx.scale(L.s, L.s); drawLobby(t, dt||0); ctx.restore();
+  drawSalas(t);
+}
+
+function drawChart(t){
+  const cw = chart.clientWidth, ch = chart.clientHeight, d = window.devicePixelRatio||1;
+  if(chart.width !== Math.round(cw*d) || chart.height !== Math.round(ch*d)){ chart.width = Math.round(cw*d); chart.height = Math.round(ch*d); }
+  cctx.setTransform(d,0,0,d,0,0); cctx.clearRect(0,0,cw,ch);
+  const padL=36, padB=26, padT=10, padR=6, iw=cw-padL-padR, ih=ch-padT-padB;
+  const maxV = Math.max(10, Math.ceil(Math.max(...series)/10)*10);
+  const X = i => padL + iw*i/(series.length-1), Y = v => padT + ih*(1-v/maxV);
+  cctx.fillStyle='#000'; cctx.font='500 13px '+FONT; cctx.textAlign='right';
+  cctx.fillText(String(maxV), padL-8, Y(maxV)+5); cctx.fillText('0', padL-8, Y(0)+4);
+  cctx.textAlign='center';
+  [-5400,-3600,-1800].forEach(tt=>{ cctx.fillText(S.relogio(tt).slice(0,5), X((tt+5400)/30), ch-6); });
+  const cur = Math.max(0, Math.min(series.length-1, Math.floor((t+5400)/30)));
+  cctx.beginPath(); cctx.moveTo(X(0),Y(0));
+  for(let i=0;i<series.length;i++) cctx.lineTo(X(i),Y(series[i]));
+  cctx.lineTo(X(series.length-1),Y(0)); cctx.closePath(); cctx.fillStyle='rgba(0,0,0,.12)'; cctx.fill();
+  cctx.beginPath(); cctx.moveTo(X(0),Y(0));
+  for(let i=0;i<=cur;i++) cctx.lineTo(X(i),Y(series[i]));
+  cctx.lineTo(X(cur),Y(0)); cctx.closePath(); cctx.fillStyle='#000'; cctx.fill();
+  const x0 = X(180); cctx.fillStyle='#ff6831'; cctx.fillRect(x0-1.5, padT, 3, ih);
+  cctx.fillStyle='#000'; cctx.textAlign='center'; cctx.fillText('00:01', x0, ch-6);
+}
+
+function render(dt){
+  const t = state.t, m = metrics(t);
+  if(!dt) snap = true;
+  drawScene(t, dt); drawChart(t);
+  $('clockTxt').textContent = S.relogio(t);
+  $('clock').classList.toggle('late', t>0);
+  $('clockNote').textContent = t<0 ? 'faltam '+Math.ceil(-t/60)+' min para a sessão' : (t<60?'a sessão começou':'a sessão começou há '+Math.floor(t/60)+' min');
+  $('mQueue').textContent = m.q;
+  $('mWait').textContent = fmt(m.avg,0)+' s';
+  if(t>0){
+    $('mOut').textContent = fmt(sim.atrasadosPct,1)+'%';
+    $('lOut').textContent = 'do público não estava sentado às 00:01';
+  } else {
+    $('mOut').textContent = m.outside;
+    $('lOut').textContent = 'pessoas ainda fora do assento';
+  }
+  $('tOut').classList.toggle('warn', t>0 && sim.atrasadosPct>=1);
+  $('tOut').classList.toggle('good', t>0 && sim.atrasadosPct<1);
+  $('scrub').value = t;
+  stage.setAttribute('aria-label','Saguão às '+S.relogio(t)+': '+m.q+' grupos na fila da bomboniere, '+m.outside+' pessoas fora do assento.');
+}
+
+let last = 0, raf = 0;
+function tick(ts){
+  if(!state.playing){ raf = 0; return; }
+  const dt = Math.min(0.1,(ts-last)/1000); last = ts;
+  state.t = Math.min(600, state.t + dt*state.speed);
+  render(dt);
+  if(state.t>=600){ raf = 0; setPlaying(false); return; }
+  raf = requestAnimationFrame(tick);
+}
+function setPlaying(p){
+  state.playing = p;
+  $('play').textContent = p ? 'Pausar' : (state.t>=600 ? 'Ver de novo' : 'Reproduzir');
+  if(p){ if(state.t>=600) state.t = -5400; last = performance.now(); if(!raf) raf = requestAnimationFrame(tick); }
+}
+function note(){
+  $('simNote').textContent = 'Este público: '+sim.presentes+' pessoas em '+sim.grupos.length+' grupos, '+sim.pedidos+' pedidos na bomboniere. Espera média: '+fmt(sim.TF,0)+' s; fila máxima: '+sim.filaMax+' grupos.';
+}
+function changeScenario(){ rebuild(); state.t = -1200; setPlaying(false); note(); highlight(); render(); }
+
+/* tabela */
+let TAB = RESULTADOS;
+function buildTable(){
+  const nome = {obs:'62% (309)', c85:'85% (422)', c100:'100% (497)'};
+  let h = '<thead><tr><th>Ocupação</th><th>Atendentes</th><th>Espera média (s)</th><th>Grupos na fila (média)</th><th>Fila máxima</th><th>Atrasados (%)</th><th>Carga ρ</th></tr></thead><tbody>';
+  for(const k of ['obs','c85','c100']) for(const c of [1,2,3,4]){
+    const r = TAB[k].r[c], at = r.atrasadosPct.mean;
+    h += '<tr data-k="'+k+'" data-c="'+c+'"><td>'+nome[k]+'</td><td>'+c+'</td><td>'+fmt(r.TF.mean,1)+'</td><td>'+fmt(r.NF.mean,2)+'</td><td>'+fmt(r.filaMax.mean,1)+'</td><td class="'+(at>=5?'bad':(at<1?'ok':''))+'">'+fmt(at,1)+'</td><td>'+fmt(r.rho.mean,2)+'</td></tr>';
+  }
+  $('tbl').innerHTML = h + '</tbody>'; highlight();
+}
+function highlight(){ document.querySelectorAll('#tbl tbody tr').forEach(tr=>tr.classList.toggle('hl', tr.dataset.k===state.occ && +tr.dataset.c===state.c)); }
+
+/* dado real */
+$('salas').innerHTML = SALAS.map(s=>{ const p = 100*s.occ/s.cap;
+  return '<div class="sala"><span class="big">'+s.occ+'<span class="of"> de '+s.cap+'</span></span><span class="what">Sala '+s.n+', '+s.fmt+' · '+fmt(p,1)+'% vendida</span><div class="bar" role="img" aria-label="'+fmt(p,1)+'% vendida"><i style="width:'+p+'%"></i></div></div>'; }).join('');
+
+/* eventos */
+$('play').addEventListener('click',()=>setPlaying(!state.playing));
+$('reset').addEventListener('click',()=>{ state.t=-5400; setPlaying(false); render(); });
+$('speed').addEventListener('change',e=>{ state.speed=+e.target.value; });
+$('scrub').addEventListener('input',e=>{ state.t=+e.target.value; setPlaying(false); render(); });
+$('segC').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; state.c=+b.dataset.c; document.querySelectorAll('#segC button').forEach(x=>x.setAttribute('aria-pressed', String(x===b))); changeScenario(); });
+$('segO').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; state.occ=b.dataset.o; document.querySelectorAll('#segO button').forEach(x=>x.setAttribute('aria-pressed', String(x===b))); $('occHint').textContent = OCC_HINT[state.occ]; changeScenario(); });
+$('seed').addEventListener('click',()=>{ state.seed = (state.seed*7 + 13) % 100000; changeScenario(); });
+$('rerun').addEventListener('click',()=>{
+  const b = $('rerun'); b.disabled = true; $('rerunNote').textContent = 'Calculando 12 cenários × 1000 repetições…';
+  setTimeout(()=>{
+    const t0 = performance.now(), out = {};
+    for(const [k,ing] of Object.entries(S.CENARIOS)) out[k] = { ingressos: ing, r: S.replicar(ing,[1,2,3,4],1000, ing*100003) };
+    TAB = out; buildTable(); b.disabled = false;
+    $('rerunNote').textContent = 'Recalculado no seu navegador em '+fmt((performance.now()-t0)/1000,1)+' s. Os valores são os mesmos do documento.';
+  }, 30);
+});
+let rt = 0; window.addEventListener('resize',()=>{ clearTimeout(rt); rt = setTimeout(()=>{ layout(); render(); }, 80); });
+
+/* entrada das seções */
+const io = 'IntersectionObserver' in window ? new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } }), {threshold:.15}) : null;
+document.querySelectorAll('.rv').forEach(el=> io ? io.observe(el) : el.classList.add('in'));
+
+layout(); rebuild(); buildTable(); note(); render();
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(()=>render());
+})();
