@@ -11,7 +11,7 @@ const SALAS = [
   {n:'02',cap:164,occ:121,fmt:'2D dublado',short:'2D dub.'}, // taste-skill-ignore: nome real da sala
   {n:'03',cap:159,occ:60, fmt:'2D legendado',short:'2D leg.'}]; // taste-skill-ignore: nome real da sala
 const OCC_HINT = {obs:'309 ingressos, dado real dos prints de 27/11', c85:'422 ingressos, cenário assumido', c100:'497 ingressos, sessão esgotada'};
-const C = {wait:'#ffffff', serve:'#a7ff9c', move:'#8c8c8c', late:'#ff6831', seat:'#a7ff9c', seatWait:'#6e6e6e', seatEmpty:'#353535', block:'#262626', mut:'#a6a6a6'};
+const C = {wait:'#ffffff', serve:'#a7ff9c', move:'#8c8c8c', late:'#ff6831', staff:'#f5c542', seat:'#a7ff9c', seatWait:'#6e6e6e', seatEmpty:'#353535', block:'#262626', mut:'#a6a6a6'};
 const FONT = getComputedStyle(document.body).fontFamily;
 
 const state = { c:2, occ:'obs', seed:7, t:-1200, playing:false, speed:60 };
@@ -170,7 +170,10 @@ function drawLobby(t, dt){
   ctx.fillStyle = '#6b4428'; ctx.fillRect(WX0+40, CY+CH-5, WX1-WX0-40, 5);
   ctx.fillStyle = '#fff'; ctx.font = '600 14px '+FONT; ctx.textAlign='left'; ctx.fillText('Caixa da bomboniere', WX0+50, CY+20);
   const busy = new Set(); for(const g of G){ if(stageOf(g,t)==='bs' && !(g.path && g.path.length)) busy.add(g.srvB); }
-  for(let k=0;k<state.c;k++){ const x = stationX(k,state.c), y = CY-14; ctx.fillStyle = busy.has(k) ? C.serve : '#5a5a5a'; ctx.beginPath(); ctx.moveTo(x, y-9); ctx.lineTo(x+9, y); ctx.lineTo(x, y+9); ctx.lineTo(x-9, y); ctx.closePath(); ctx.fill(); }
+  for(let k=0;k<state.c;k++){ // atendente: dourado cheio quando atende, só contorno quando livre
+    const x = stationX(k,state.c), y = CY-14; ctx.beginPath(); ctx.moveTo(x, y-9); ctx.lineTo(x+9, y); ctx.lineTo(x, y+9); ctx.lineTo(x-9, y); ctx.closePath();
+    if(busy.has(k)){ ctx.fillStyle = C.staff; ctx.fill(); } else { ctx.strokeStyle = C.staff; ctx.lineWidth = 2; ctx.stroke(); }
+  }
   // fila da pipoca (lilás do croqui): cordão
   ctx.strokeStyle = '#5c5c5c'; ctx.lineWidth = 2; ctx.beginPath();
   ctx.moveTo(QL, QT); ctx.lineTo(QL, QB); ctx.moveTo(QR, QT); ctx.lineTo(QR, QB); ctx.stroke();

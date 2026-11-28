@@ -42,6 +42,7 @@ button,select,input{font:inherit;color:inherit}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:0.875rem;color:var(--soft)}
 .legend i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:7px;vertical-align:-1px}
 .legend .sq{border-radius:0}
+.legend .dia{border-radius:0;width:11px;height:11px;transform:rotate(45deg);margin:0 9px 0 2px}
 .legend .vazia{box-shadow:inset 0 0 0 1px #8a8a8a}
 
 .panel{background:var(--surface-2);padding:20px 20px 22px;display:flex;flex-direction:column;gap:20px}
