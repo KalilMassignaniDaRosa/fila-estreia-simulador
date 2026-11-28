@@ -34,24 +34,12 @@
           <span>número = pessoas no grupo</span>
         </div>
       </div>
-      <div class="play">
-        <button class="btn main" id="play" type="button">Reproduzir</button>
-        <button class="btn sec" id="reset" type="button">Voltar às 22:31</button>
-        <select id="speed" aria-label="Velocidade">
-          <option value="60">1 min por segundo</option>
-          <option value="120" selected>2 min por segundo</option>
-          <option value="300">5 min por segundo</option>
-          <option value="600">10 min por segundo</option>
-        </select>
-        <input class="scrub" id="scrub" type="range" min="-5400" max="600" step="10" value="-1200" aria-label="Arrastar o relógio">
-      </div>
     </div>
 
     <aside class="panel">
-      <div class="nums">
-        <div class="num"><b id="mQueue">0</b><span>grupos na fila agora</span></div>
-        <div class="num"><b id="mWait">0 s</b><span>espera média até agora</span></div>
-        <div class="num" id="tOut"><b id="mOut">0</b><span id="lOut">pessoas ainda fora do assento</span></div>
+      <div class="play">
+        <button class="btn main" id="play" type="button">Reproduzir</button>
+        <button class="btn sec" id="reset" type="button">Voltar às 22:31</button>
       </div>
       <div class="ctl">
         <span class="lab" id="labC">Atendentes na bomboniere</span>
@@ -70,6 +58,24 @@
           <button type="button" data-o="c100" aria-pressed="false">100%</button>
         </div>
         <p class="hint" id="occHint">309 ingressos, dado real dos prints de 27/11</p>
+      </div>
+      <div class="ctl">
+        <label class="lab" for="speed">Velocidade</label>
+        <select id="speed">
+          <option value="60">1 min por segundo</option>
+          <option value="120" selected>2 min por segundo</option>
+          <option value="300">5 min por segundo</option>
+          <option value="600">10 min por segundo</option>
+        </select>
+      </div>
+      <div class="ctl">
+        <label class="lab" for="scrub">Arraste para mudar o horário</label>
+        <input class="scrub" id="scrub" type="range" min="-5400" max="600" step="10" value="-1200">
+      </div>
+      <div class="nums">
+        <div class="num"><b id="mQueue">0</b><span>grupos na fila agora</span></div>
+        <div class="num"><b id="mWait">0 s</b><span>espera média até agora</span></div>
+        <div class="num" id="tOut"><b id="mOut">0</b><span id="lOut">pessoas ainda fora do assento</span></div>
       </div>
       <button class="btn sec" id="seed" type="button">Sortear outro público</button>
       <p class="note" id="simNote"></p>
