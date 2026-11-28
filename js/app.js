@@ -14,7 +14,7 @@ const OCC_HINT = {obs:'309 ingressos, dado real dos prints de 27/11', c85:'422 i
 const C = {wait:'#ffffff', serve:'#a7ff9c', move:'#8c8c8c', late:'#ff6831', seat:'#a7ff9c', seatWait:'#4a4a4a', seatEmpty:'#242424', block:'#262626', mut:'#a6a6a6'};
 const FONT = getComputedStyle(document.body).fontFamily;
 
-const state = { c:2, occ:'obs', seed:7, t:-1200, playing:false, speed:120 };
+const state = { c:2, occ:'obs', seed:7, t:-1200, playing:false, speed:60 };
 let sim, G = [], series = [], salaTot = [0,0,0], L, snap = true;
 
 function rebuild(){
@@ -97,10 +97,15 @@ function pathFrom(l, n){
   if(l.k==='pq'){ if(n.k==='pq') return ySeg(pqD(l.i), pqD(n.i)); if(n.k==='ps') return ySeg(pqD(l.i), 0); }
   return [locPt(n)];
 }
-function moveAlong(g, dt){
+// velocidade visual das bolinhas, em unidades do saguão por segundo real (não depende da velocidade da simulação)
+const WALK_V = 150, WALK_LAG = 1500;
+function moveAlong(g, dt, due){
   let rem = 0, px = g.px, py = g.py;
   for(const q of g.path){ rem += Math.hypot(q[0]-px, q[1]-py); px=q[0]; py=q[1]; }
-  let step = Math.max(140, rem/0.55) * dt;
+  let v = WALK_V;
+  if(due > 0) v = Math.min(v, rem/due);          // a caminhada até a sala chega na hora do modelo, sem passar de WALK_V
+  if(rem > WALK_LAG) v = Math.max(v, WALK_V*rem/WALK_LAG); // só acelera se ficar muito para trás (simulação rápida)
+  let step = v * dt;
   while(g.path.length && step>0){
     const q = g.path[0], d = Math.hypot(q[0]-g.px, q[1]-g.py);
     if(d<=step){ g.px=q[0]; g.py=q[1]; step-=d; g.path.shift(); }
@@ -151,7 +156,7 @@ function drawLobby(t, dt){
   const late = t > 0; let rq = 0, rp = 0, hidden = 0, shown = 0;
   for(const g of G){
     const st = stageOf(g,t);
-    if(st==='out' || st==='seat'){ g.loc = null; continue; }
+    if(st==='out' || (st==='seat' && (snap || g.key!=='w' || !g.path || !g.path.length))){ g.loc = null; g.path = []; continue; }
     let n = null;
     if(st==='bq'){ if(rq>=NL*NS){ hidden++; rq++; g.loc = null; continue; } n = {k:'q', i:rq++}; }
     else if(st==='bs') n = {k:'b', i:g.srvB};
@@ -164,13 +169,16 @@ function drawLobby(t, dt){
       else if(g.key !== key){ g.path = (g.path||[]).concat(pathFrom(g.loc, n)); }
       g.loc = n; g.key = key;
       if(!snap) moveAlong(g, dt);
-    } else { // indo para a sala: corredor até a porta e entra
-      const p = Math.min(1,(t-g.pFim)/Math.max(1,(g.senta-g.pFim)));
-      let x, y;
-      if(L.rooms){ const dy = L.salas[g.sala].y + 64; if(p<0.75){ x = 26; y = PY + (dy-PY)*(p/0.75); } else { y = dy; x = 26 - 40*((p-0.75)/0.25); } }
-      else { x = 26; y = PY - (PY-24)*p; }
-      if(snap || !g.loc){ g.px = x; g.py = y; } else { const kf = 1-Math.exp(-dt*10); g.px += (x-g.px)*kf; g.py += (y-g.py)*kf; }
-      g.loc = {k:'w', i:0}; g.key = 'w'; g.path = [];
+    } else { // indo para a sala (ou terminando de entrar): corredor até a porta e entra
+      const dy = L.rooms ? L.salas[g.sala].y + 64 : 24;
+      const wp = L.rooms ? [[26,PY],[26,dy],[-14,dy]] : [[26,PY],[26,dy]];
+      if(snap || !g.loc){ // encaixa direto pela fração do tempo de caminhada (scrub)
+        const p = Math.min(1,(t-g.pFim)/Math.max(1,(g.senta-g.pFim)));
+        if(L.rooms){ if(p<0.75){ g.px = 26; g.py = PY + (dy-PY)*(p/0.75); g.path = wp.slice(1); } else { g.py = dy; g.px = 26 - 40*((p-0.75)/0.25); g.path = wp.slice(2); } }
+        else { g.px = 26; g.py = PY - (PY-24)*p; g.path = wp.slice(1); }
+      } else if(g.key !== 'w'){ g.path = (g.path||[]).concat(wp); }
+      g.loc = {k:'w', i:0}; g.key = 'w';
+      if(!snap) moveAlong(g, dt, st==='walk' ? (g.senta-t)/state.speed : 0);
     }
     shown++;
     const x = g.px, y = g.py, rad = 5 + g.tam*1.6;
