@@ -97,14 +97,19 @@ function pathFrom(l, n){
   if(l.k==='pq'){ if(n.k==='pq') return ySeg(pqD(l.i), pqD(n.i)); if(n.k==='ps') return ySeg(pqD(l.i), 0); }
   return [locPt(n)];
 }
-// velocidade visual das bolinhas, em unidades do saguão por segundo real (não depende da velocidade da simulação)
-const WALK_V = 150, WALK_LAG = 1500;
+// velocidade visual das bolinhas, em unidades do saguão por segundo real (não depende da velocidade da simulação).
+// Só acelera quando a bolinha está atrás de onde o modelo diz que o grupo está: o atraso é medido em segundos
+// simulados; até LAG_OK anda normal, e o multiplicador cresce suave até MAX_MULT em LAG_FULL.
+const WALK_V = 150, MAX_MULT = 5, LAG_OK = 30, LAG_FULL = 150;
 function moveAlong(g, dt, due){
   let rem = 0, px = g.px, py = g.py;
   for(const q of g.path){ rem += Math.hypot(q[0]-px, q[1]-py); px=q[0]; py=q[1]; }
-  let v = WALK_V;
-  if(due > 0) v = Math.min(v, rem/due);          // a caminhada até a sala chega na hora do modelo, sem passar de WALK_V
-  if(rem > WALK_LAG) v = Math.max(v, WALK_V*rem/WALK_LAG); // só acelera se ficar muito para trás (simulação rápida)
+  const lateReal = rem/WALK_V - Math.max(0, due||0);           // s reais que faltariam além do previsto pelo modelo
+  const lagSim = lateReal * state.speed;
+  const target = 1 + (MAX_MULT-1) * Math.max(0, Math.min(1, (lagSim-LAG_OK)/(LAG_FULL-LAG_OK)));
+  g.mult = g.mult == null ? target : g.mult + (target-g.mult) * (1-Math.exp(-dt/0.25)); // sem soluço
+  let v = WALK_V * g.mult;
+  if(due > 0 && lateReal <= 0) v = Math.min(v, rem/due);       // caminhada até a sala chega na hora do modelo
   let step = v * dt;
   while(g.path.length && step>0){
     const q = g.path[0], d = Math.hypot(q[0]-g.px, q[1]-g.py);
@@ -156,6 +161,7 @@ function drawLobby(t, dt){
   const late = t > 0; let rq = 0, rp = 0, hidden = 0, shown = 0;
   for(const g of G){
     const st = stageOf(g,t);
+    if(snap) g.mult = null;
     if(st==='out' || (st==='seat' && (snap || g.key!=='w' || !g.path || !g.path.length))){ g.loc = null; g.path = []; continue; }
     let n = null;
     if(st==='bq'){ if(rq>=NL*NS){ hidden++; rq++; g.loc = null; continue; } n = {k:'q', i:rq++}; }
