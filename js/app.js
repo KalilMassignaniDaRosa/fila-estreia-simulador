@@ -97,9 +97,9 @@ const ENT0 = 96, ENT1 = 206;                              // abertura para o cor
 
 
 // ---------- trilhos (caminhos fixos que as bolinhas percorrem) ----------
-const SY = CY + CH + 16, YX = QL - 28, PY = 236, PSX = 40;
+const SY = CY + CH + 16, YX = 120, PY = 236, PSX = 40;   // YX: corredor junto à parede esquerda, longe do zigue-zague
 const ENTP = [(ENT0+ENT1)/2, WY1 - 4];
-const YPTS = [[PSX,PY],[YX,PY],[YX,SY]];   // trilho amarelo: portaria → lado da fila → frente do caixa
+const YPTS = [[PSX,PY],[YX,PY],[YX,SY]];   // trilho amarelo: portaria → corredor da parede esquerda → frente do caixa
 const YLEN = YPTS.slice(1).reduce((s,q,i)=>s+Math.hypot(q[0]-YPTS[i][0], q[1]-YPTS[i][1]),0);
 function yAt(d){ d = Math.max(0, Math.min(YLEN, d));
   for(let i=1;i<YPTS.length;i++){ const a=YPTS[i-1], b=YPTS[i], l=Math.hypot(b[0]-a[0],b[1]-a[1]); if(d<=l) return [a[0]+(b[0]-a[0])*d/l, a[1]+(b[1]-a[1])*d/l]; d-=l; }
@@ -110,6 +110,9 @@ const D_ARROW = 56; // ponto do trilho amarelo onde a seta chega
 function qSeg(i1,i2){ const out=[]; if(i1===i2) return out; const s = i2<i1?-1:1; for(let i=i1+s;;i+=s){ out.push(qPos(i)); if(i===i2) break; } return out; }
 const ARROW = [[150,400],[132,336],[96,PY]];
 function locPt(l){ return l.k==='q' ? qPos(l.i) : l.k==='b' ? [stationX(l.i,state.c), SY] : l.k==='pq' ? yAt(pqD(l.i)) : [PSX,PY]; }
+// estilo de cada trecho do caminho: a cor da bolinha segue o trecho que ela está andando, não o estágio do modelo
+const styleOf = k => (k==='q' || k==='b') ? 'wait' : 'move';
+const tagged = (pts, st) => pts.map(p=>[p[0], p[1], st]);
 function pathFrom(l, n){
   const toB = () => [[qPos(0)[0], SY],[stationX(n.i,state.c), SY]];
   if(!l){
@@ -200,13 +203,13 @@ function drawLobby(t, dt){
     if(n){
       const key = n.k+n.i;
       if(snap || g.loc === undefined && false){ [g.px,g.py] = locPt(n); g.path = []; }
-      else if(!g.loc){ [g.px,g.py] = ENTP; g.path = pathFrom(null, n); }
-      else if(g.key !== key){ g.path = (g.path||[]).concat(pathFrom(g.loc, n)); }
+      else if(!g.loc){ [g.px,g.py] = ENTP; g.path = tagged(pathFrom(null, n), styleOf(n.k)); }
+      else if(g.key !== key){ g.path = (g.path||[]).concat(tagged(pathFrom(g.loc, n), styleOf(n.k))); }
       g.loc = n; g.key = key;
       if(!snap) moveAlong(g, dt);
     } else { // indo para a sala (ou terminando de entrar): corredor até a porta e entra
       const dy = L.rooms ? L.salas[g.sala].y + 64 : 24;
-      const wp = L.rooms ? [[26,PY],[26,dy],[-14,dy]] : [[26,PY],[26,dy]];
+      const wp = tagged(L.rooms ? [[26,PY],[26,dy],[-14,dy]] : [[26,PY],[26,dy]], 'move');
       if(snap || !g.loc){ // encaixa direto pela fração do tempo de caminhada (scrub)
         const p = Math.min(1,(t-g.pFim)/Math.max(1,(g.senta-g.pFim)));
         if(L.rooms){ if(p<0.75){ g.px = 26; g.py = PY + (dy-PY)*(p/0.75); g.path = wp.slice(1); } else { g.py = dy; g.px = 26 - 40*((p-0.75)/0.25); g.path = wp.slice(2); } }
@@ -217,8 +220,8 @@ function drawLobby(t, dt){
     }
     shown++;
     const x = g.px, y = g.py, rad = 5 + g.tam*1.6;
-    const walkingToCounter = st==='bs' && g.path && g.path.length;
-    ctx.fillStyle = late ? C.late : (st==='bq' || walkingToCounter ? C.wait : st==='bs' ? C.serve : C.move);
+    const look = g.path && g.path.length ? g.path[0][2] : (st==='bq' ? 'wait' : st==='bs' ? 'serve' : 'move');
+    ctx.fillStyle = late ? C.late : C[look];
     ctx.beginPath(); ctx.arc(x,y,rad,0,7); ctx.fill();
     ctx.fillStyle='#000'; ctx.font='600 10px '+FONT; ctx.textAlign='center'; ctx.fillText(String(g.tam), x, y+3.5);
   }
