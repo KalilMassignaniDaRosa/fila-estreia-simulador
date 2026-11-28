@@ -21,11 +21,37 @@ function rebuild(){
   const base = S.gerarGrupos(S.CENARIOS[state.occ], S.rng(state.seed));
   sim = S.simular(base, state.c);
   G = sim.grupos.slice().sort((a,b)=>a.tArr-b.tArr||a.id-b.id);
-  const w = state.occ === 'obs' ? SALAS.map(s=>s.occ) : SALAS.map(s=>s.cap);
-  const tot = w.reduce((a,b)=>a+b,0); salaTot = [0,0,0];
-  G.forEach(g=>{ const r = ((g.id*0.6180339887)%1)*tot; let a=0, k=0; for(;k<2;k++){ a+=w[k]; if(r<a) break; } g.sala=k; salaTot[k]+=g.tam; });
+  salaTot = cotasSalas(state.occ, sim.presentes);
+  atribuirSalas(G, salaTot);
   series = [];
   for(let t=-5400;t<=600;t+=30){ let n=0; for(const g of G){ if(g.compra && g.tArr<=t && t<g.bIni) n++; } series.push(n); }
+}
+/* ---------- salas: presentes por sala = round(ingressos da sala × comparecimento) ---------- */
+// arredonda mantendo a soma (maiores restos)
+function repartir(pesos, total){
+  const s = pesos.reduce((a,b)=>a+b,0), x = pesos.map(p=>p*total/s), r = x.map(Math.floor);
+  let falta = total - r.reduce((a,b)=>a+b,0);
+  x.map((v,i)=>[v-r[i],i]).sort((a,b)=>b[0]-a[0]).forEach(([,i])=>{ if(falta>0){ r[i]++; falta--; } });
+  return r;
+}
+function cotasSalas(occ, presentes){
+  const ingressos = occ === 'obs' ? SALAS.map(s=>s.occ) : repartir(SALAS.map(s=>s.cap), S.CENARIOS[occ]);
+  const cota = ingressos.map(n=>Math.round(n*S.COMPARECIMENTO));
+  let dif = presentes - cota.reduce((a,b)=>a+b,0);            // se o arredondamento não fechar, acerta na maior sala
+  for(let i=0; dif!==0; i=(i+1)%3){ const s = Math.sign(dif); cota[i] += s; dif -= s; }
+  return cota;
+}
+// distribui os grupos inteiros para que a soma de cada sala bata com a cota:
+// maiores primeiro (os de 1 pessoa fecham as cotas no fim), sempre na sala mais vazia em proporção à cota.
+// A ordem de chegada não entra no critério, então as salas ficam misturadas ao longo da noite.
+function atribuirSalas(gs, cota){
+  const rest = cota.slice(), mix = g => (g.id*0.6180339887)%1;
+  gs.slice().sort((a,b)=>b.tam-a.tam || mix(a)-mix(b)).forEach(g=>{
+    let k = -1;
+    for(let i=0;i<3;i++) if(rest[i] >= g.tam && (k<0 || rest[i]/cota[i] > rest[k]/cota[k])) k = i;
+    if(k<0) k = rest.indexOf(Math.max(...rest));                // não acontece nos testes; garante que todo grupo tem sala
+    g.sala = k; rest[k] -= g.tam;
+  });
 }
 function stageOf(g,t){
   if(t < g.tArr) return 'out';
